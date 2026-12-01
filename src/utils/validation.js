@@ -213,6 +213,12 @@ export function validateData(schema, data) {
 }
 
 export function partialSchema(schema) {
-  const partial = z.object(schema.shape).partial().strict();
+  const shape = Object.fromEntries(
+    Object.entries(schema.shape).map(([key, field]) => {
+      const base = field instanceof z.ZodDefault ? field.removeDefault() : field;
+      return [key, base.optional()];
+    }),
+  );
+  const partial = z.object(shape).strict();
   return partial.refine((value) => Object.keys(value).length > 0, 'Minimal satu field harus dikirim.');
 }

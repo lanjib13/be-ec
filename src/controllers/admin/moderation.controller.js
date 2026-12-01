@@ -5,9 +5,9 @@ import { adminHelpers } from './shared.js';
 
 const { responsePage, queryText, authorOrNull } = adminHelpers;
 const targetModels = {
-  news: prisma.berita,
-  program: prisma.program,
-  achievement: prisma.achievement,
+  news: { delegate: prisma.berita, titleField: 'judul' },
+  program: { delegate: prisma.program, titleField: 'nama' },
+  achievement: { delegate: prisma.achievement, titleField: 'judul' },
 };
 export const getPartnerships = withPrismaErrors(async (req, res) => {
   const { page, limit, skip } = parsePage(req.query, 20, 100);
@@ -57,9 +57,11 @@ export const getModerationComments = withPrismaErrors(async (req, res) => {
     prisma.komentar.count({ where }),
   ]);
   const titles = await Promise.all(rows.map(async (row) => {
-    const model = targetModels[row.target_tipe];
-    const content = model ? await model.findUnique({ where: { id: row.target_id }, select: { judul: true, nama: true } }) : null;
-    return content?.judul ?? content?.nama ?? null;
+    const target = targetModels[row.target_tipe];
+    const content = target
+      ? await target.delegate.findUnique({ where: { id: row.target_id }, select: { [target.titleField]: true } })
+      : null;
+    return content?.[target?.titleField] ?? null;
   }));
   res.json(responsePage(rows.map(({ target_tipe, ...row }, index) => ({
     ...row,

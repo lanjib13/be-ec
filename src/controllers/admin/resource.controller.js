@@ -57,7 +57,7 @@ const resourceConfig = {
     schema: schemas.achievement,
     searchable: ['judul', 'nama_anggota'],
     orderBy: [{ tahun: 'desc' }, { judul: 'asc' }],
-    filters: { type: 'enum:prestasi,karya' },
+    filters: { type: { type: 'enum:prestasi,karya', field: 'tipe' } },
   },
   social: {
     delegate: prisma.sosmed,
@@ -72,7 +72,11 @@ const resourceConfig = {
     resource: 'news',
     schema: schemas.news,
     searchable: ['judul', 'kategori'],
-    orderBy: { created_at: 'desc' },
+    orderBy: [
+      { published_at: { sort: 'desc', nulls: 'first' } },
+      { jadwal_terbit: { sort: 'desc', nulls: 'last' } },
+      { id: 'desc' },
+    ],
     filters: { status: 'enum:draft,scheduled,published', kategori: 'string' },
   },
   events: {
@@ -83,7 +87,7 @@ const resourceConfig = {
     orderBy: { tanggal_mulai: 'desc' },
     filters: { status_aktif: 'boolean' },
     include: { _count: { select: { pendaftar: true } } },
-    transform: ({ _count, ...row }) => ({ ...row, jumlah_pendaftar: _count.pendaftar }),
+    transform: ({ _count, ...row }) => ({ ...row, jumlah_pendaftar: _count?.pendaftar ?? 0 }),
   },
   partners: {
     delegate: prisma.mitra,
@@ -122,7 +126,7 @@ export function createCrudHandlers(config) {
 
     create: withPrismaErrors(async (req, res) => {
     const input = validateData(schema, req.body);
-    const data = await delegate.create({ data: dbInput(resource, input, req) });
+    const data = await delegate.create({ data: dbInput(resource, input, req), include: config.include });
     res.status(201).json({ data: config.transform ? config.transform(data) : data });
     }),
 
@@ -221,8 +225,10 @@ export const updateSettings = withPrismaErrors(async (req, res) => {
   const input = validateData(schemas.settings, req.body);
   const removedImages = [];
   const data = await prisma.$transaction(async (tx) => {
-    const currentMisi = await tx.aboutMisi.findMany({ where: { about_id: 1 }, select: { id: true, gambar_url: true } });
-    const currentOutput = await tx.aboutOutput.findMany({ select: { id: true, gambar_url: true } });
+    const [currentMisi, currentOutput] = await Promise.all([
+      tx.aboutMisi.findMany({ where: { about_id: 1 }, select: { id: true, gambar_url: true } }),
+      tx.aboutOutput.findMany({ select: { id: true, gambar_url: true } }),
+    ]);
     for (const item of [...input.misi, ...input.output]) {
       if (item.id && ![...currentMisi, ...currentOutput].some((row) => row.id === item.id)) {
         throw notFound('ID item About tidak ditemukan.');
@@ -249,6 +255,7 @@ export const updateSettings = withPrismaErrors(async (req, res) => {
       if (row.gambar_url && !misiIds.includes(row.id)) removedImages.push(row.gambar_url);
     }
     await tx.aboutMisi.deleteMany({ where: { about_id: 1, ...(misiIds.length ? { id: { notIn: misiIds } } : {}) } });
+    const newMisi = [];
     for (const item of input.misi) {
       const { id, ...values } = item;
       if (id) {
@@ -257,14 +264,17 @@ export const updateSettings = withPrismaErrors(async (req, res) => {
         if (before?.gambar_url && before.gambar_url !== next) removedImages.push(before.gambar_url);
         await tx.aboutMisi.update({ where: { id }, data: values });
       } else {
-        await tx.aboutMisi.create({ data: { ...values, about_id: 1 } });
+        newMisi.push({ ...values, about_id: 1 });
       }
     }
+    if (newMisi.length) await tx.aboutMisi.createMany({ data: newMisi });
+
     const outputIds = input.output.map(({ id }) => id).filter(Boolean);
     for (const row of currentOutput) {
       if (row.gambar_url && !outputIds.includes(row.id)) removedImages.push(row.gambar_url);
     }
     await tx.aboutOutput.deleteMany({ where: outputIds.length ? { id: { notIn: outputIds } } : {} });
+    const newOutput = [];
     for (const item of input.output) {
       const { id, ...values } = item;
       if (id) {
@@ -273,14 +283,16 @@ export const updateSettings = withPrismaErrors(async (req, res) => {
         if (before?.gambar_url && before.gambar_url !== next) removedImages.push(before.gambar_url);
         await tx.aboutOutput.update({ where: { id }, data: values });
       } else {
-        await tx.aboutOutput.create({ data: values });
+        newOutput.push(values);
       }
     }
+    if (newOutput.length) await tx.aboutOutput.createMany({ data: newOutput });
+
     return tx.aboutOrganisasi.findUnique({
       where: { id: 1 },
       include: { misi: { orderBy: { urutan: 'asc' } } },
     });
-  });
+  }, { maxWait: 10000, timeout: 30000 });
   const output = await prisma.aboutOutput.findMany({ orderBy: { urutan: 'asc' } });
   res.json({
     data: {

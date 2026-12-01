@@ -38,7 +38,7 @@ export function createRegistrationController({ prismaClient = prisma, mailer = e
         data: { event_id: eventId, ...input, email, no_whatsapp: normalizeWhatsApp(input.no_whatsapp) },
       });
       return { registration, event };
-    });
+    }, { maxWait: 10000, timeout: 20000 });
 
     const { status: emailStatus } = await mailer.sendEventRegistration({
       to: email,
@@ -115,7 +115,7 @@ export function createRegistrationController({ prismaClient = prisma, mailer = e
         }
       }
       throw httpError(500, 'CODE_GENERATION_FAILED', 'Kode pendaftaran tidak dapat dibuat.');
-    }, { isolationLevel: 'Serializable' });
+    }, { isolationLevel: 'Serializable', maxWait: 10000, timeout: 20000 });
 
     const { status: emailStatus } = await mailer.sendRecruitmentApplication({
       to: email,

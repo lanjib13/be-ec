@@ -8,12 +8,13 @@ const { createRegistrationController } = await import('../src/controllers/regist
 
 test('event registration commits before sending confirmation and exposes delivery status', async () => {
   const eventId = 'c8a47a0a-5d52-4c80-a94d-aec63a266a53';
+  const now = Date.now();
   const event = {
     id: eventId,
     judul: 'EC Forum',
-    tanggal_mulai: new Date('2026-12-01T10:00:00.000Z'),
-    tanggal_selesai: new Date('2026-12-01T12:00:00.000Z'),
-    batas_daftar: new Date('2026-11-30T00:00:00.000Z'),
+    tanggal_mulai: new Date(now + 48 * 3600 * 1000),
+    tanggal_selesai: new Date(now + 50 * 3600 * 1000),
+    batas_daftar: new Date(now + 24 * 3600 * 1000),
     kuota: 10,
     status_aktif: true,
   };

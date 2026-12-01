@@ -9,7 +9,7 @@ const recruitmentUpdateSchema = partialSchema(schemas.recruitment);
 
 async function ensureSingleActiveRecruitment(tx, status, excludeId) {
   if (!['akan_dibuka', 'dibuka', 'pengumuman'].includes(status)) return;
-  await tx.$queryRaw`SELECT pg_advisory_xact_lock(142892, 1)`;
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(142892, 1)`;
   const active = await tx.rekrutmenPeriode.findFirst({
     where: { status: { in: ['akan_dibuka', 'dibuka', 'pengumuman'] }, ...(excludeId ? { id: { not: excludeId } } : {}) },
     select: { id: true },
@@ -49,7 +49,7 @@ export const createRecruitment = withPrismaErrors(async (req, res) => {
       },
       include: { posisi: true, _count: { select: { pelamar: true } } },
     });
-  }, { isolationLevel: 'Serializable' });
+  }, { isolationLevel: 'Serializable', maxWait: 10000, timeout: 30000 });
   const { _count, ...row } = created;
   res.status(201).json({ data: { ...row, jumlah_pelamar: _count.pelamar } });
 });
@@ -95,7 +95,7 @@ export const updateRecruitment = withPrismaErrors(async (req, res) => {
       data: fields,
       include: { posisi: true, _count: { select: { pelamar: true } } },
     });
-  }, { isolationLevel: 'Serializable' });
+  }, { isolationLevel: 'Serializable', maxWait: 10000, timeout: 30000 });
   const { _count, ...row } = updated;
   res.json({ data: { ...row, jumlah_pelamar: _count.pelamar } });
 });

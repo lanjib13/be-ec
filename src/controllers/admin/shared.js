@@ -46,23 +46,24 @@ function authorOrNull(req) {
 
 function dbInput(resource, input, req) {
   const data = { ...input };
-  if (resource === 'statistik' && data.urutan === undefined) data.urutan = 0;
-  if (resource === 'program') data.slug ??= slugify(data.nama);
-  if (resource === 'events') data.slug ??= slugify(data.judul);
+  const isCreate = req.method === 'POST';
+  if (resource === 'statistik' && isCreate && data.urutan === undefined) data.urutan = 0;
+  if (resource === 'program' && isCreate) data.slug ??= slugify(data.nama);
+  if (resource === 'events' && isCreate) data.slug ??= slugify(data.judul);
   if (resource === 'products') {
-    data.slug ??= slugify(data.nama);
+    if (isCreate) data.slug ??= slugify(data.nama);
     if (data.no_whatsapp !== undefined) data.no_whatsapp = normalizeWhatsApp(data.no_whatsapp);
   }
   if (resource === 'news') {
-    data.slug ??= slugify(data.judul);
+    if (isCreate) data.slug ??= slugify(data.judul);
     if (data.status === 'scheduled' && (!data.jadwal_terbit || data.jadwal_terbit <= new Date())) {
       throw httpError(422, 'VALIDATION_ERROR', 'Berita terjadwal wajib memiliki waktu terbit di masa depan.', [
         { field: 'jadwal_terbit', message: 'Masukkan waktu terbit di masa depan.' },
       ]);
     }
     if (data.konten !== undefined) data.konten = sanitizeRichText(data.konten);
-    if (data.status === 'published' && req.method === 'POST') data.published_at = new Date();
-    if (req.method === 'POST') data.penulis_id = authorOrNull(req);
+    if (data.status === 'published' && isCreate) data.published_at = new Date();
+    if (isCreate) data.penulis_id = authorOrNull(req);
   }
   if (resource === 'events') {
     if (data.batas_daftar && data.tanggal_selesai && data.batas_daftar > data.tanggal_selesai) {
@@ -76,18 +77,20 @@ function dbInput(resource, input, req) {
 
 function parseAdminFilters(query, filters) {
   const where = {};
-  for (const [key, type] of Object.entries(filters)) {
+  for (const [key, spec] of Object.entries(filters)) {
     const value = query[key];
     if (value === undefined) continue;
+    const type = typeof spec === 'string' ? spec : spec.type;
+    const field = typeof spec === 'string' ? key : spec.field;
     if (type === 'boolean') {
       if (value !== 'true' && value !== 'false') throw httpError(422, 'VALIDATION_ERROR', `${key} harus true atau false.`);
-      where[key] = value === 'true';
+      where[field] = value === 'true';
     } else if (type.startsWith('enum:')) {
       const options = type.slice(5).split(',');
       if (!options.includes(value)) throw httpError(422, 'VALIDATION_ERROR', `${key} tidak valid.`);
-      where[key] = value;
+      where[field] = value;
     } else {
-      where[key] = value;
+      where[field] = value;
     }
   }
   return where;

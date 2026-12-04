@@ -207,7 +207,10 @@ export const getSettings = withPrismaErrors(async (_req, res) => {
     include: { misi: { orderBy: { urutan: 'asc' } } },
   });
   if (!data) throw notFound('Pengaturan About belum tersedia.');
-  const output = await prisma.aboutOutput.findMany({ orderBy: { urutan: 'asc' } });
+  const [output, journey] = await Promise.all([
+    prisma.aboutOutput.findMany({ orderBy: { urutan: 'asc' } }),
+    prisma.aboutJourney.findMany({ orderBy: { urutan: 'asc' } }),
+  ]);
   res.json({
     data: {
       tagline: data.tagline,
@@ -216,6 +219,7 @@ export const getSettings = withPrismaErrors(async (_req, res) => {
       wa_katalog_default: data.wa_katalog_default,
       misi: data.misi,
       output,
+      journey,
       updated_at: data.updated_at,
     },
   });
@@ -225,12 +229,13 @@ export const updateSettings = withPrismaErrors(async (req, res) => {
   const input = validateData(schemas.settings, req.body);
   const removedImages = [];
   const data = await prisma.$transaction(async (tx) => {
-    const [currentMisi, currentOutput] = await Promise.all([
+    const [currentMisi, currentOutput, currentJourney] = await Promise.all([
       tx.aboutMisi.findMany({ where: { about_id: 1 }, select: { id: true, gambar_url: true } }),
       tx.aboutOutput.findMany({ select: { id: true, gambar_url: true } }),
+      tx.aboutJourney.findMany({ select: { id: true } }),
     ]);
-    for (const item of [...input.misi, ...input.output]) {
-      if (item.id && ![...currentMisi, ...currentOutput].some((row) => row.id === item.id)) {
+    for (const item of [...input.misi, ...input.output, ...input.journey]) {
+      if (item.id && ![...currentMisi, ...currentOutput, ...currentJourney].some((row) => row.id === item.id)) {
         throw notFound('ID item About tidak ditemukan.');
       }
     }
@@ -288,12 +293,28 @@ export const updateSettings = withPrismaErrors(async (req, res) => {
     }
     if (newOutput.length) await tx.aboutOutput.createMany({ data: newOutput });
 
+    const journeyIds = input.journey.map(({ id }) => id).filter(Boolean);
+    await tx.aboutJourney.deleteMany({ where: journeyIds.length ? { id: { notIn: journeyIds } } : {} });
+    const newJourney = [];
+    for (const item of input.journey) {
+      const { id, ...values } = item;
+      if (id) {
+        await tx.aboutJourney.update({ where: { id }, data: values });
+      } else {
+        newJourney.push(values);
+      }
+    }
+    if (newJourney.length) await tx.aboutJourney.createMany({ data: newJourney });
+
     return tx.aboutOrganisasi.findUnique({
       where: { id: 1 },
       include: { misi: { orderBy: { urutan: 'asc' } } },
     });
   }, { maxWait: 10000, timeout: 30000 });
-  const output = await prisma.aboutOutput.findMany({ orderBy: { urutan: 'asc' } });
+  const [output, journey] = await Promise.all([
+    prisma.aboutOutput.findMany({ orderBy: { urutan: 'asc' } }),
+    prisma.aboutJourney.findMany({ orderBy: { urutan: 'asc' } }),
+  ]);
   res.json({
     data: {
       tagline: data.tagline,
@@ -302,6 +323,7 @@ export const updateSettings = withPrismaErrors(async (req, res) => {
       wa_katalog_default: data.wa_katalog_default,
       misi: data.misi,
       output,
+      journey,
       updated_at: data.updated_at,
     },
   });

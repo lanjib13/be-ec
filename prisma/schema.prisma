@@ -132,6 +132,16 @@ model AboutOutput {
   @@map("about_output")
 }
 
+model AboutJourney {
+  id        String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tahun     String @db.VarChar(30)
+  judul     String @db.VarChar(150)
+  deskripsi String
+  urutan    Int
+
+  @@map("about_journey")
+}
+
 model Statistik {
   id                     String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   label                  String   @db.VarChar(100)

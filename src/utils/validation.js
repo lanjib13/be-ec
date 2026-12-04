@@ -196,6 +196,13 @@ export const schemas = {
       tahun: z.number().int().min(1900).max(2100),
       urutan: z.number().int(),
     })),
+    journey: z.array(z.object({
+      id: uuid.optional(),
+      tahun: z.string().trim().min(1).max(30),
+      judul: z.string().trim().min(1).max(150),
+      deskripsi: z.string().min(1),
+      urutan: z.number().int(),
+    })).default([]),
   }),
 };
 

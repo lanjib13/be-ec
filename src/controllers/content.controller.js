@@ -8,7 +8,7 @@ export const getHome = withPrismaErrors(async (_req, res) => {
       where: { status_aktif: true },
       include: { _count: { select: { pendaftar: true } } },
       orderBy: { tanggal_mulai: 'desc' },
-      take: 3,
+      take: 4,
     }),
     prisma.rekrutmenPeriode.findFirst({
       where: { status: 'dibuka', tanggal_buka: { lte: new Date() }, tanggal_tutup: { gt: new Date() } },
@@ -50,7 +50,10 @@ export const getAbout = withPrismaErrors(async (_req, res) => {
     include: { misi: { orderBy: { urutan: 'asc' } } },
   });
   if (!data) throw notFound('Profil organisasi belum tersedia.');
-  const output = await prisma.aboutOutput.findMany({ orderBy: { urutan: 'asc' } });
+  const [output, journey] = await Promise.all([
+    prisma.aboutOutput.findMany({ orderBy: { urutan: 'asc' } }),
+    prisma.aboutJourney.findMany({ orderBy: { urutan: 'asc' } }),
+  ]);
   res.json({
     data: {
       tagline: data.tagline,
@@ -58,6 +61,7 @@ export const getAbout = withPrismaErrors(async (_req, res) => {
       deskripsi_singkat: data.deskripsi_singkat,
       misi: data.misi,
       output,
+      journey,
     },
   });
 });

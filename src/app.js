@@ -10,8 +10,13 @@ import { apiRouter } from './routes/index.js';
 export function createApp() {
   const app = express();
   const allowedOrigins = env.CLIENT_URL.split(',')
-    .map((origin) => origin.trim())
+    .map((origin) => origin.trim().replace(/\/+$/, ''))
     .filter(Boolean);
+  for (const devOrigin of ['http://localhost:5173', 'http://127.0.0.1:5173', 'http://localhost:4173']) {
+    if (!allowedOrigins.includes(devOrigin)) {
+      allowedOrigins.push(devOrigin);
+    }
+  }
   if (env.NODE_ENV !== 'production') {
     allowedOrigins.push(`http://localhost:${env.PORT}`, `http://127.0.0.1:${env.PORT}`);
   }
@@ -23,7 +28,8 @@ export function createApp() {
   app.use(helmet());
   app.use(cors({
     origin(origin, callback) {
-      if (!origin || allowedOrigins.includes(origin)) {
+      const normalizedOrigin = origin ? origin.replace(/\/+$/, '') : origin;
+      if (!normalizedOrigin || allowedOrigins.includes('*') || allowedOrigins.includes(normalizedOrigin)) {
         callback(null, true);
         return;
       }
